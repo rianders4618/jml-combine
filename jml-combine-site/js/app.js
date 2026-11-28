@@ -21,7 +21,7 @@ const DRILLS = {
   sled:     { key: "sled",     label: "Sled Push",           lowerBetter: true,  suffix: "s",  decimals: 2 }
 };
 const DRILL_ORDER = ["fortyyd", "shuttle", "vertical", "broad", "sled"];
-const DEFAULT_AGE_GROUPS = ["6U", "8U", "9U", "10U", "11U", "12U", "14U"];
+const DEFAULT_AGE_GROUPS = ["10U", "11U", "12U", "13U"];
 function getAgeGroups() {
   const set = new Set(DEFAULT_AGE_GROUPS);
   state.athletes.forEach(a => { if (a.ageGroup) set.add(a.ageGroup); });
