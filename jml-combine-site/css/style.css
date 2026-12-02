@@ -346,9 +346,6 @@ body {
 @media (min-width: 620px) {
   .scoreboard-grid { grid-template-columns: repeat(3, 1fr); }
 }
-@media (min-width: 820px) {
-  .scoreboard-grid { grid-template-columns: repeat(5, 1fr); }
-}
 .score-tile {
   background: var(--bg-panel);
   border: 1px solid var(--line);

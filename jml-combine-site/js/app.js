@@ -18,9 +18,10 @@ const DRILLS = {
   shuttle:  { key: "shuttle",  label: "5-10-5 Shuttle",      lowerBetter: true,  suffix: "s",  decimals: 2 },
   vertical: { key: "vertical", label: "Vertical Jump",       lowerBetter: false, suffix: "\"", decimals: 1 },
   broad:    { key: "broad",    label: "Standing Broad Jump", lowerBetter: false, suffix: "\"", decimals: 1 },
-  sled:     { key: "sled",     label: "Sled Push",           lowerBetter: true,  suffix: "s",  decimals: 2 }
+  sled:     { key: "sled",     label: "Sled Push",           lowerBetter: true,  suffix: "s",  decimals: 2 },
+  pushups:  { key: "pushups",  label: "Push-Ups",            lowerBetter: false, suffix: " reps", decimals: 0 }
 };
-const DRILL_ORDER = ["fortyyd", "shuttle", "vertical", "broad", "sled"];
+const DRILL_ORDER = ["fortyyd", "shuttle", "vertical", "broad", "sled", "pushups"];
 const DEFAULT_AGE_GROUPS = ["10U", "11U", "12U", "13U"];
 function getAgeGroups() {
   const set = new Set(DEFAULT_AGE_GROUPS);
@@ -160,7 +161,8 @@ function detectField(header) {
   if (h.includes("name")) return "name";
   if (h.includes("age") || h.includes("division") || h.includes("group")) return "ageGroup";
   if (h === "pos" || h.includes("position")) return "position";
-  if (h.includes("sled") || h.includes("push")) return "sled";
+  if (h.includes("sled")) return "sled";
+  if (/push\s*-?\s*ups?/.test(h)) return "pushups";
   if (h.includes("40")) return "fortyyd";
   if (h.includes("shuttle") || h.includes("510") || h.includes("5-10-5") || h.includes("5 10 5")) return "shuttle";
   if (h.includes("vert")) return "vertical";
@@ -522,7 +524,7 @@ function coachView() {
     <div class="panel-card" style="margin-top:18px">
       <div class="display">Import From Spreadsheet</div>
       <p style="color:var(--text-muted); font-size:12.5px; margin-top:-6px; margin-bottom:14px;">
-        Upload an .xlsx export. Columns are matched automatically by header name (Name, Age Group, 40 Yard, Shuttle, Vertical, Broad, Sled Push, Date).
+        Upload an .xlsx export. Columns are matched automatically by header name (Name, Age Group, 40 Yard, Shuttle, Vertical, Broad, Sled Push, Push-Ups, Date).
       </p>
       ${importSection()}
     </div>
