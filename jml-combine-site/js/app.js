@@ -288,6 +288,10 @@ window.daHandleFile = function (e) {
       render();
     }
   };
+  reader.onerror = () => {
+    state.importMsg = "Couldn't open that file. If it's open in Excel, close it there and choose it again.";
+    render();
+  };
   reader.readAsArrayBuffer(file);
 };
 
