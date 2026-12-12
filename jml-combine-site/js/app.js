@@ -1,7 +1,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {
   getFirestore, collection, doc, addDoc, updateDoc,
-  onSnapshot, query, where, getDocs, arrayUnion
+  onSnapshot, query, where, getDocs, arrayUnion, writeBatch
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import {
   getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged
@@ -44,7 +44,8 @@ let state = {
   coachFormMsg: "",
   importParsed: null,   // { rows, mapping, fileName }
   importBusy: false,
-  importMsg: ""
+  importMsg: "",
+  importProgress: ""
 };
 
 // ---------- Firestore live sync ----------
@@ -298,33 +299,62 @@ window.daCancelImport = function () {
 
 window.daConfirmImport = async function () {
   if (!state.importParsed) return;
+  if (!state.authUser) {
+    state.importMsg = "Your coach sign-in expired. Sign in again, then retry the import.";
+    render();
+    return;
+  }
   state.importBusy = true;
+  state.importProgress = "";
   render();
-  let created = 0, updated = 0;
 
+  // Match against the athletes already loaded on the page (live-synced),
+  // instead of querying Firestore once per row.
+  const keyOf = (name, age) => String(name).trim().toLowerCase() + "|" + age;
+  const existingByKey = new Map();
+  state.athletes.forEach(a => existingByKey.set(keyOf(a.name, a.ageGroup), a));
+
+  const ops = [];
+  let created = 0, updated = 0;
   for (const rec of state.importParsed.rows) {
-    const q = query(athletesCol, where("name", "==", rec.name), where("ageGroup", "==", rec.ageGroup));
-    const snap = await getDocs(q);
-    if (!snap.empty) {
-      const existing = snap.docs[0];
+    const existing = existingByKey.get(keyOf(rec.name, rec.ageGroup));
+    if (existing) {
       if (rec.results.length) {
-        await updateDoc(doc(db, "athletes", existing.id), { results: arrayUnion(...rec.results) });
+        ops.push(b => b.update(doc(db, "athletes", existing.id), { results: arrayUnion(...rec.results) }));
       }
       updated++;
     } else {
-      await addDoc(athletesCol, {
+      ops.push(b => b.set(doc(athletesCol), {
         name: rec.name,
         ageGroup: rec.ageGroup,
         position: rec.position || "",
         results: rec.results
-      });
+      }));
       created++;
     }
   }
 
+  // Write in bulk: Firestore allows up to 500 writes per batch.
+  const CHUNK = 400;
+  try {
+    for (let i = 0; i < ops.length; i += CHUNK) {
+      const batch = writeBatch(db);
+      ops.slice(i, i + CHUNK).forEach(fn => fn(batch));
+      state.importProgress = `Saving ${Math.min(i + CHUNK, ops.length)} of ${ops.length}\u2026`;
+      render();
+      await batch.commit();
+    }
+    state.importParsed = null;
+    state.importMsg = `Import complete \u2014 ${created} new athlete${created === 1 ? "" : "s"} added, ${updated} updated.`;
+  } catch (err) {
+    console.error("Import failed", err);
+    const why = err && err.code === "permission-denied"
+      ? "Firestore refused the write. Make sure you're signed in as a coach."
+      : (err && err.message) || "Unknown error.";
+    state.importMsg = "Import didn't finish. " + why + " Nothing is lost \u2014 you can retry, and athletes already saved won't be duplicated.";
+  }
   state.importBusy = false;
-  state.importParsed = null;
-  state.importMsg = `Import complete — ${created} new athlete${created === 1 ? "" : "s"} added, ${updated} updated.`;
+  state.importProgress = "";
   render();
 };
 
@@ -533,7 +563,7 @@ function coachView() {
 
 function importSection() {
   if (state.importBusy) {
-    return `<div class="import-preview-head">Importing&hellip; please don't close this tab.</div>`;
+    return `<div class="import-preview-head">Importing&hellip; please don't close this tab.${state.importProgress ? " " + escapeHtml(state.importProgress) : ""}</div>`;
   }
   if (state.importParsed) {
     const { rows, mapping, fileName } = state.importParsed;
@@ -551,6 +581,7 @@ function importSection() {
         <button class="btn-primary" onclick="daConfirmImport()" ${Object.keys(mapping).length ? "" : "disabled"}>Confirm Import</button>
         <button class="reset-link" onclick="daCancelImport()">Cancel</button>
       </div>
+      ${state.importMsg ? `<div class="error-text" style="margin-top:10px">${escapeHtml(state.importMsg)}</div>` : ""}
     `;
   }
   return `
