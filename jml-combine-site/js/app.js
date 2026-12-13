@@ -18,7 +18,7 @@ const DRILLS = {
   shuttle:  { key: "shuttle",  label: "5-10-5 Shuttle",      lowerBetter: true,  suffix: "s",  decimals: 2 },
   vertical: { key: "vertical", label: "Vertical Jump",       lowerBetter: false, suffix: "\"", decimals: 1 },
   broad:    { key: "broad",    label: "Standing Broad Jump", lowerBetter: false, suffix: "\"", decimals: 1 },
-  sled:     { key: "sled",     label: "Sled Push",           lowerBetter: true,  suffix: "s",  decimals: 2 },
+  sled:     { key: "sled",     label: "Sled Push",           lowerBetter: false, suffix: " lbs", decimals: 1 },
   pushups:  { key: "pushups",  label: "Push-Ups",            lowerBetter: false, suffix: " reps", decimals: 0 }
 };
 const DRILL_ORDER = ["fortyyd", "shuttle", "vertical", "broad", "sled", "pushups"];
@@ -160,7 +160,7 @@ function detectField(header) {
   if (h.includes("first")) return "firstName";
   if (h.includes("last")) return "lastName";
   if (h.includes("name")) return "name";
-  if (h.includes("age") || h.includes("division") || h.includes("group")) return "ageGroup";
+  if (h.includes("age") || h.includes("division") || h.includes("group") || h.includes("team")) return "ageGroup";
   if (h === "pos" || h.includes("position")) return "position";
   if (h.includes("sled")) return "sled";
   if (/push\s*-?\s*ups?/.test(h)) return "pushups";
@@ -317,11 +317,26 @@ window.daConfirmImport = async function () {
   const keyOf = (name, age) => String(name).trim().toLowerCase() + "|" + age;
   const existingByKey = new Map();
   state.athletes.forEach(a => existingByKey.set(keyOf(a.name, a.ageGroup), a));
+  // Athletes saved earlier without an age group can be claimed by a row that has one.
+  const unassignedByName = new Map();
+  state.athletes.filter(a => a.ageGroup === "Unassigned")
+    .forEach(a => unassignedByName.set(String(a.name).trim().toLowerCase(), a));
 
   const ops = [];
   let created = 0, updated = 0;
   for (const rec of state.importParsed.rows) {
-    const existing = existingByKey.get(keyOf(rec.name, rec.ageGroup));
+    let existing = existingByKey.get(keyOf(rec.name, rec.ageGroup));
+    const nameKey = String(rec.name).trim().toLowerCase();
+    if (!existing && rec.ageGroup !== "Unassigned" && unassignedByName.has(nameKey)) {
+      const old = unassignedByName.get(nameKey);
+      unassignedByName.delete(nameKey);
+      const update = { ageGroup: rec.ageGroup };
+      if (rec.results.length) update.results = arrayUnion(...rec.results);
+      if (rec.position && !old.position) update.position = rec.position;
+      ops.push(b => b.update(doc(db, "athletes", old.id), update));
+      updated++;
+      continue;
+    }
     if (existing) {
       if (rec.results.length) {
         ops.push(b => b.update(doc(db, "athletes", existing.id), { results: arrayUnion(...rec.results) }));
@@ -558,7 +573,7 @@ function coachView() {
     <div class="panel-card" style="margin-top:18px">
       <div class="display">Import From Spreadsheet</div>
       <p style="color:var(--text-muted); font-size:12.5px; margin-top:-6px; margin-bottom:14px;">
-        Upload an .xlsx export. Columns are matched automatically by header name (Name, Age Group, 40 Yard, Shuttle, Vertical, Broad, Sled Push, Push-Ups, Date).
+        Upload an .xlsx export. Columns are matched automatically by header name (Name, Age Group or Team, 40 Yard, Shuttle, Vertical, Broad, Sled Push, Push-Ups, Date).
       </p>
       ${importSection()}
     </div>
